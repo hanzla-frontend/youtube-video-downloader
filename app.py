@@ -19,11 +19,22 @@ st.set_page_config(
 )
 
 DOWNLOAD_DIR = Path("downloads")
-DOWNLOAD_DIR.mkdir(exist_ok=True)
+DOWNLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
 
 # ==================================================
-# CUSTOM DESIGN
+# SESSION STATE
+# ==================================================
+
+if "video_info" not in st.session_state:
+    st.session_state.video_info = None
+
+if "video_url" not in st.session_state:
+    st.session_state.video_url = ""
+
+
+# ==================================================
+# CUSTOM CSS
 # ==================================================
 
 st.markdown("""
@@ -32,7 +43,7 @@ st.markdown("""
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
 
 .stApp {
-    background: #080d1b;
+    background-color: #080d1b;
     color: #ffffff;
     font-family: 'Inter', sans-serif;
 }
@@ -43,83 +54,23 @@ st.markdown("""
     padding-bottom: 3rem;
 }
 
-/* All normal text */
+[data-testid="stSidebar"] {
+    background-color: #101a30;
+}
 
-.stApp,
 .stApp p,
 .stApp label,
-.stApp span,
-.stApp div {
+.stApp span {
     color: #f1f5ff;
 }
 
-/* HERO */
-
-.hero-box {
-    background: linear-gradient(135deg, #19284d, #101a35, #242052);
-    border: 1px solid #35466d;
-    border-radius: 22px;
-    padding: 45px;
-    margin-bottom: 30px;
-    box-shadow: 0 15px 40px rgba(0,0,0,0.3);
-}
-
-.hero-label {
-    color: #40dfff !important;
-    font-size: 12px;
-    font-weight: 800;
-    letter-spacing: 2px;
-    margin-bottom: 15px;
-}
-
-.hero-title {
-    color: #ffffff !important;
-    font-size: 43px;
-    font-weight: 900;
-    line-height: 1.2;
-    margin-bottom: 15px;
-}
-
-.hero-description {
-    color: #c5d1e8 !important;
-    font-size: 15px;
-    line-height: 1.8;
-}
-
-.hero-status {
-    color: #4ade80 !important;
-    font-size: 12px;
-    font-weight: 800;
-    margin-top: 20px;
-}
-
-/* SECTION HEADINGS */
-
-.section-heading {
-    color: #ffffff !important;
-    font-size: 23px;
-    font-weight: 800;
-    margin-top: 25px;
-    margin-bottom: 15px;
-}
-
-/* SIDEBAR */
-
-[data-testid="stSidebar"] {
-    background: #101a30;
-    border-right: 1px solid #293b5d;
-}
-
 [data-testid="stSidebar"] p,
-[data-testid="stSidebar"] span,
 [data-testid="stSidebar"] label {
-    color: #ffffff !important;
+    color: #ffffff;
 }
-
-/* INPUTS */
 
 .stTextInput input {
-    background: #172440 !important;
+    background-color: #172440 !important;
     color: #ffffff !important;
     border: 1px solid #526486 !important;
 }
@@ -129,59 +80,33 @@ st.markdown("""
 }
 
 .stSelectbox div[data-baseweb="select"] {
-    background: #172440 !important;
-    color: #ffffff !important;
+    background-color: #172440;
+    color: #ffffff;
 }
-
-/* BUTTONS */
 
 .stButton button,
 .stDownloadButton button {
-    background: linear-gradient(90deg, #6558f5, #168de5) !important;
-    color: #ffffff !important;
-    border: 1px solid #7b8cff !important;
-    border-radius: 10px !important;
-    font-weight: 800 !important;
+    background: linear-gradient(90deg, #6558f5, #168de5);
+    color: white !important;
+    border: 1px solid #7b8cff;
+    border-radius: 10px;
+    font-weight: 700;
     min-height: 42px;
 }
 
 .stButton button p,
-.stDownloadButton button p,
-.stDownloadButton button span {
-    color: #ffffff !important;
+.stDownloadButton button p {
+    color: white !important;
 }
 
 .stButton button:hover,
 .stDownloadButton button:hover {
-    border-color: #ffffff !important;
+    border-color: white;
     box-shadow: 0 5px 20px rgba(40,150,255,0.3);
 }
 
-/* STATUS BOXES */
-
 [data-testid="stAlert"] {
     border-radius: 12px;
-}
-
-[data-testid="stAlert"] p {
-    color: #ffffff !important;
-}
-
-/* CHECKBOX */
-
-.stCheckbox label,
-.stCheckbox label p {
-    color: #ffffff !important;
-}
-
-/* FOOTER */
-
-.footer-text {
-    color: #aab8d2 !important;
-    text-align: center;
-    font-size: 12px;
-    padding: 25px 0;
-    border-top: 1px solid #293753;
 }
 
 hr {
@@ -197,29 +122,48 @@ hr {
 # ==================================================
 
 def valid_youtube_url(url):
+
     try:
-        parsed = urlparse(url)
-        host = parsed.netloc.lower().removeprefix("www.")
+        parsed = urlparse(url.strip())
+
+        host = (parsed.hostname or "").lower()
+
+        allowed_hosts = {
+            "youtube.com",
+            "www.youtube.com",
+            "m.youtube.com",
+            "youtu.be",
+            "www.youtu.be"
+        }
 
         return (
-            host in ["youtube.com", "m.youtube.com", "youtu.be"]
-            and parsed.scheme in ["http", "https"]
+            parsed.scheme in ("http", "https")
+            and host in allowed_hosts
         )
+
     except Exception:
         return False
 
 
 def base_options():
+
     return {
         "quiet": True,
         "no_warnings": True,
         "noplaylist": True,
-        "outtmpl": str(DOWNLOAD_DIR / "%(title).150s.%(ext)s")
+        "socket_timeout": 30,
+        "retries": 3,
+        "fragment_retries": 3,
+        "windowsfilenames": True,
+        "outtmpl": str(
+            DOWNLOAD_DIR / "%(title).150s.%(ext)s"
+        )
     }
 
 
 def duration_text(seconds):
-    if not seconds:
+
+    if seconds is None:
         return "Unknown"
 
     minutes, seconds = divmod(int(seconds), 60)
@@ -232,6 +176,7 @@ def duration_text(seconds):
 
 
 def extract_info(url):
+
     options = base_options()
     options["skip_download"] = True
 
@@ -240,18 +185,25 @@ def extract_info(url):
 
 
 def get_resolutions(info):
+
     resolutions = set()
 
     for fmt in info.get("formats", []):
+
         height = fmt.get("height")
 
-        if height:
+        if height and fmt.get("vcodec") != "none":
             resolutions.add(int(height))
 
     return sorted(resolutions, reverse=True)
 
 
+# ==================================================
+# DOWNLOAD PROGRESS
+# ==================================================
+
 def make_progress_hook(progress, status):
+
     def hook(data):
 
         if data["status"] == "downloading":
@@ -264,46 +216,79 @@ def make_progress_hook(progress, status):
             downloaded = data.get("downloaded_bytes", 0)
 
             if total:
-                progress.progress(min(downloaded / total, 1.0))
+                percentage = min(downloaded / total, 1.0)
+                progress.progress(percentage)
+
+            percent = data.get("_percent_str", "")
+            speed = data.get("_speed_str", "")
 
             status.info(
-                f"Downloading: {data.get('_percent_str', '')} "
-                f"| Speed: {data.get('_speed_str', '')}"
+                f"Downloading: {percent} | Speed: {speed}"
             )
 
         elif data["status"] == "finished":
 
             progress.progress(1.0)
-            status.info("Processing downloaded file...")
+            status.info("Processing downloaded media...")
 
     return hook
 
 
-def download_media(url, media_type, resolution, progress, status):
+# ==================================================
+# DOWNLOAD FUNCTION
+# ==================================================
+
+def download_media(
+    url,
+    media_type,
+    resolution,
+    progress,
+    status
+):
+
     options = base_options()
+
     options["progress_hooks"] = [
         make_progress_hook(progress, status)
     ]
 
+    ffmpeg_available = shutil.which("ffmpeg") is not None
+
     if media_type == "Video":
 
         if resolution == "Best available":
-            options["format"] = "bestvideo+bestaudio/best"
-        else:
-            height = int(resolution.replace("p", ""))
-            options["format"] = (
-                f"bestvideo[height<={height}]+bestaudio/"
-                f"best[height<={height}]/best"
-            )
 
-        if shutil.which("ffmpeg"):
+            if ffmpeg_available:
+                options["format"] = "bestvideo+bestaudio/best"
+            else:
+                options["format"] = "best"
+
+        else:
+
+            height = int(resolution.replace("p", ""))
+
+            if ffmpeg_available:
+
+                options["format"] = (
+                    f"bestvideo[height<={height}]+bestaudio/"
+                    f"best[height<={height}]/best"
+                )
+
+            else:
+
+                options["format"] = (
+                    f"best[height<={height}]/best"
+                )
+
+        if ffmpeg_available:
             options["merge_output_format"] = "mp4"
 
     else:
 
         options["format"] = "bestaudio/best"
 
-        if shutil.which("ffmpeg"):
+        if ffmpeg_available:
+
             options["postprocessors"] = [{
                 "key": "FFmpegExtractAudio",
                 "preferredcodec": "mp3",
@@ -316,18 +301,18 @@ def download_media(url, media_type, resolution, progress, status):
 
 # ==================================================
 # HERO SECTION
-# Native Streamlit text: no HTML heading or paragraph tags
 # ==================================================
 
 with st.container(border=True):
 
     st.caption("PREMIUM MEDIA UTILITY")
 
-    st.title("YouTube Media Downloader")
+    st.title("🎬 YouTube Media Downloader")
 
     st.write(
-        "Inspect media formats, choose your preferred quality, "
-        "and save content you own or are authorized to download."
+        "Inspect media information, select your preferred "
+        "quality, and download content you own or are "
+        "authorized to download."
     )
 
     st.success("● SYSTEM READY")
@@ -340,16 +325,20 @@ with st.container(border=True):
 with st.sidebar:
 
     st.title("🎬 Media Utility")
-    st.caption("Personal media manager")
+
+    st.caption("Personal Media Manager")
 
     st.divider()
 
     st.subheader("System Status")
 
     if shutil.which("ffmpeg"):
+
         st.success("FFmpeg Available")
+
     else:
-        st.error("FFmpeg Not Detected")
+
+        st.warning("FFmpeg Not Detected")
 
     st.divider()
 
@@ -361,6 +350,10 @@ with st.sidebar:
     st.write("✓ Download progress")
     st.write("✓ File management")
 
+    st.divider()
+
+    st.caption("Powered by Python, Streamlit and yt-dlp")
+
 
 # ==================================================
 # DOWNLOAD INTERFACE
@@ -370,22 +363,27 @@ st.subheader("Download Media")
 
 url = st.text_input(
     "YouTube Video URL",
-    placeholder="Paste your YouTube link here..."
+    placeholder="Paste your YouTube link here...",
+    value=st.session_state.video_url
 )
 
 authorized = st.checkbox(
     "I own this content or have permission to download it."
 )
 
-if st.button("🔍 Inspect Video"):
+
+if st.button("🔍 Inspect Video", use_container_width=True):
 
     if not url.strip():
+
         st.error("Please enter a YouTube URL.")
 
     elif not valid_youtube_url(url):
+
         st.error("Please enter a valid YouTube URL.")
 
     elif not authorized:
+
         st.warning("Please confirm download authorization.")
 
     else:
@@ -393,26 +391,34 @@ if st.button("🔍 Inspect Video"):
         try:
 
             with st.spinner("Inspecting video information..."):
+
                 info = extract_info(url)
 
-            st.session_state["video_info"] = info
-            st.session_state["video_url"] = url
+            st.session_state.video_info = info
+            st.session_state.video_url = url
 
-            st.success("Video information loaded successfully.")
+            st.success("Video information loaded successfully!")
 
         except Exception as error:
-            st.error(f"Inspection failed: {error}")
+
+            st.session_state.video_info = None
+
+            st.error("Unable to inspect this video.")
+
+            st.caption(str(error))
 
 
 # ==================================================
 # VIDEO INFORMATION
 # ==================================================
 
-if "video_info" in st.session_state:
+if st.session_state.video_info:
 
-    info = st.session_state["video_info"]
+    info = st.session_state.video_info
 
-    st.subheader("Video Information")
+    st.divider()
+
+    st.subheader("📺 Video Information")
 
     col1, col2 = st.columns([1, 2])
 
@@ -421,30 +427,61 @@ if "video_info" in st.session_state:
         thumbnail = info.get("thumbnail")
 
         if thumbnail:
-            st.image(thumbnail, use_container_width=True)
+
+            try:
+                st.image(
+                    thumbnail,
+                    use_container_width=True
+                )
+
+            except Exception:
+                st.info("Thumbnail unavailable.")
 
     with col2:
 
         st.markdown(f"**{info.get('title', 'Unknown Title')}**")
 
-        st.write(f"Channel: {info.get('channel', 'Unknown')}")
-        st.write(f"Duration: {duration_text(info.get('duration'))}")
-        st.write(f"Views: {info.get('view_count', 'Unknown')}")
+        st.write(
+            f"**Channel:** {info.get('channel', 'Unknown')}"
+        )
 
-    # FORMAT INFORMATION
+        st.write(
+            f"**Duration:** {duration_text(info.get('duration'))}"
+        )
+
+        views = info.get("view_count")
+
+        st.write(
+            f"**Views:** {views if views is not None else 'Unknown'}"
+        )
+
+    # ==================================================
+    # AVAILABLE QUALITIES
+    # ==================================================
+
+    st.divider()
 
     st.subheader("Available Qualities")
 
     resolutions = get_resolutions(info)
 
     if resolutions:
-        st.write(" | ".join(f"{h}p" for h in resolutions))
+
+        st.write(
+            " | ".join(f"{height}p" for height in resolutions)
+        )
+
     else:
+
         st.info("No resolution information available.")
 
+    # ==================================================
     # DOWNLOAD SETTINGS
+    # ==================================================
 
-    st.subheader("Download Settings")
+    st.divider()
+
+    st.subheader("⚙️ Download Settings")
 
     media_type = st.selectbox(
         "Select Media Type",
@@ -467,30 +504,58 @@ if "video_info" in st.session_state:
         selected_resolution = "Best available"
 
         if not shutil.which("ffmpeg"):
-            st.warning("Install FFmpeg to convert audio to MP3.")
 
-    # DOWNLOAD ACTION
-
-    if st.button("⬇️ Download Now"):
-
-        progress = st.progress(0)
-        status = st.empty()
-
-        try:
-
-            download_media(
-                st.session_state["video_url"],
-                media_type,
-                selected_resolution,
-                progress,
-                status
+            st.warning(
+                "FFmpeg is not installed. "
+                "Audio will be downloaded in its available format "
+                "instead of being converted to MP3."
             )
 
-            status.success("Download completed successfully!")
-            st.balloons()
+    # ==================================================
+    # DOWNLOAD ACTION
+    # ==================================================
 
-        except Exception as error:
-            status.error(f"Download failed: {error}")
+    if st.button(
+        "⬇️ Download Now",
+        use_container_width=True
+    ):
+
+        if not authorized:
+
+            st.warning(
+                "Please confirm that you have permission "
+                "to download this content."
+            )
+
+        else:
+
+            progress = st.progress(0)
+
+            status = st.empty()
+
+            try:
+
+                download_media(
+                    st.session_state.video_url,
+                    media_type,
+                    selected_resolution,
+                    progress,
+                    status
+                )
+
+                progress.progress(1.0)
+
+                status.success(
+                    "Download completed successfully!"
+                )
+
+                st.balloons()
+
+            except Exception as error:
+
+                status.error("Download failed.")
+
+                st.exception(error)
 
 
 # ==================================================
@@ -499,23 +564,26 @@ if "video_info" in st.session_state:
 
 st.divider()
 
-st.subheader("Downloaded Files")
+st.subheader("📁 Downloaded Files")
 
 files = sorted(
-    [f for f in DOWNLOAD_DIR.iterdir() if f.is_file()],
-    key=lambda f: f.stat().st_mtime,
+    [
+        file for file in DOWNLOAD_DIR.iterdir()
+        if file.is_file() and file.name != ".gitkeep"
+    ],
+    key=lambda file: file.stat().st_mtime,
     reverse=True
 )
 
 if files:
 
-    for file in files:
+    for index, file in enumerate(files):
 
         col1, col2 = st.columns([3, 1])
 
         with col1:
 
-            st.write(f"📁 {file.name}")
+            st.write(f"📄 {file.name}")
 
             size = file.stat().st_size / (1024 * 1024)
 
@@ -523,14 +591,16 @@ if files:
 
         with col2:
 
-            with open(file, "rb") as f:
-                file_data = f.read()
+            with open(file, "rb") as downloaded_file:
+
+                file_data = downloaded_file.read()
 
             st.download_button(
                 label="⬇ Download",
                 data=file_data,
                 file_name=file.name,
-                key=f"download_{file.name}"
+                key=f"download_file_{index}_{file.name}",
+                use_container_width=True
             )
 
 else:
@@ -545,6 +615,10 @@ else:
 st.divider()
 
 st.caption(
-    "YouTube Media Downloader | Download responsibly "
-    "and respect copyright."
+    "YouTube Media Downloader | Built with Python and Streamlit"
+)
+
+st.caption(
+    "Download responsibly. Respect copyright and "
+    "YouTube's Terms of Service."
 )
