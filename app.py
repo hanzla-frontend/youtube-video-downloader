@@ -34,7 +34,7 @@ if "video_url" not in st.session_state:
 
 
 # ==================================================
-# CUSTOM CSS
+# CUSTOM DESIGN
 # ==================================================
 
 st.markdown("""
@@ -43,7 +43,7 @@ st.markdown("""
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
 
 .stApp {
-    background-color: #080d1b;
+    background: #080d1b;
     color: #ffffff;
     font-family: 'Inter', sans-serif;
 }
@@ -55,7 +55,8 @@ st.markdown("""
 }
 
 [data-testid="stSidebar"] {
-    background-color: #101a30;
+    background: #101a30;
+    border-right: 1px solid #293b5d;
 }
 
 .stApp p,
@@ -66,11 +67,11 @@ st.markdown("""
 
 [data-testid="stSidebar"] p,
 [data-testid="stSidebar"] label {
-    color: #ffffff;
+    color: #ffffff !important;
 }
 
 .stTextInput input {
-    background-color: #172440 !important;
+    background: #172440 !important;
     color: #ffffff !important;
     border: 1px solid #526486 !important;
 }
@@ -80,28 +81,28 @@ st.markdown("""
 }
 
 .stSelectbox div[data-baseweb="select"] {
-    background-color: #172440;
+    background: #172440;
     color: #ffffff;
 }
 
 .stButton button,
 .stDownloadButton button {
-    background: linear-gradient(90deg, #6558f5, #168de5);
-    color: white !important;
-    border: 1px solid #7b8cff;
-    border-radius: 10px;
-    font-weight: 700;
+    background: linear-gradient(90deg, #6558f5, #168de5) !important;
+    color: #ffffff !important;
+    border: 1px solid #7b8cff !important;
+    border-radius: 10px !important;
+    font-weight: 800 !important;
     min-height: 42px;
 }
 
 .stButton button p,
 .stDownloadButton button p {
-    color: white !important;
+    color: #ffffff !important;
 }
 
 .stButton button:hover,
 .stDownloadButton button:hover {
-    border-color: white;
+    border-color: #ffffff !important;
     box-shadow: 0 5px 20px rgba(40,150,255,0.3);
 }
 
@@ -235,7 +236,7 @@ def make_progress_hook(progress, status):
 
 
 # ==================================================
-# DOWNLOAD FUNCTION
+# DOWNLOAD FUNCTION WITH FORMAT FALLBACK
 # ==================================================
 
 def download_media(
@@ -246,22 +247,24 @@ def download_media(
     status
 ):
 
+    ffmpeg_available = shutil.which("ffmpeg") is not None
+
     options = base_options()
 
     options["progress_hooks"] = [
         make_progress_hook(progress, status)
     ]
 
-    ffmpeg_available = shutil.which("ffmpeg") is not None
+    # Select preferred format
 
     if media_type == "Video":
 
         if resolution == "Best available":
 
             if ffmpeg_available:
-                options["format"] = "bestvideo+bestaudio/best"
+                selected_format = "bestvideo+bestaudio/best"
             else:
-                options["format"] = "best"
+                selected_format = "best"
 
         else:
 
@@ -269,34 +272,77 @@ def download_media(
 
             if ffmpeg_available:
 
-                options["format"] = (
+                selected_format = (
                     f"bestvideo[height<={height}]+bestaudio/"
                     f"best[height<={height}]/best"
                 )
 
             else:
 
-                options["format"] = (
+                selected_format = (
                     f"best[height<={height}]/best"
                 )
 
-        if ffmpeg_available:
-            options["merge_output_format"] = "mp4"
-
     else:
 
-        options["format"] = "bestaudio/best"
+        selected_format = "bestaudio/best"
 
-        if ffmpeg_available:
+    # First attempt: preferred format
+    # Second attempt: best available single-file format
 
-            options["postprocessors"] = [{
-                "key": "FFmpegExtractAudio",
-                "preferredcodec": "mp3",
-                "preferredquality": "192"
-            }]
+    format_attempts = [selected_format]
 
-    with yt_dlp.YoutubeDL(options) as ydl:
-        ydl.download([url])
+    if media_type == "Video":
+        if selected_format != "best":
+            format_attempts.append("best")
+    else:
+        format_attempts = ["bestaudio/best"]
+
+    if media_type == "Audio" and ffmpeg_available:
+
+        options["postprocessors"] = [{
+            "key": "FFmpegExtractAudio",
+            "preferredcodec": "mp3",
+            "preferredquality": "192"
+        }]
+
+    if media_type == "Video" and ffmpeg_available:
+        options["merge_output_format"] = "mp4"
+
+    last_error = None
+
+    for attempt, format_selector in enumerate(format_attempts):
+
+        try:
+
+            options["format"] = format_selector
+
+            if attempt == 0:
+                status.info("Trying your selected quality...")
+            else:
+                status.warning(
+                    "Selected quality unavailable. "
+                    "Trying the best available alternative..."
+                )
+
+            with yt_dlp.YoutubeDL(options) as ydl:
+                ydl.download([url])
+
+            return
+
+        except yt_dlp.utils.DownloadError as error:
+
+            last_error = error
+
+            if attempt == len(format_attempts) - 1:
+                break
+
+    raise RuntimeError(
+        "Unable to download this media. "
+        "The requested formats may be unavailable, "
+        "or YouTube may be restricting access. "
+        f"Details: {last_error}"
+    )
 
 
 # ==================================================
@@ -310,7 +356,7 @@ with st.container(border=True):
     st.title("🎬 YouTube Media Downloader")
 
     st.write(
-        "Inspect media information, select your preferred "
+        "Inspect media information, choose your preferred "
         "quality, and download content you own or are "
         "authorized to download."
     )
@@ -333,11 +379,8 @@ with st.sidebar:
     st.subheader("System Status")
 
     if shutil.which("ffmpeg"):
-
         st.success("FFmpeg Available")
-
     else:
-
         st.warning("FFmpeg Not Detected")
 
     st.divider()
@@ -433,7 +476,6 @@ if st.session_state.video_info:
                     thumbnail,
                     use_container_width=True
                 )
-
             except Exception:
                 st.info("Thumbnail unavailable.")
 
@@ -530,7 +572,6 @@ if st.session_state.video_info:
         else:
 
             progress = st.progress(0)
-
             status = st.empty()
 
             try:
@@ -555,7 +596,7 @@ if st.session_state.video_info:
 
                 status.error("Download failed.")
 
-                st.exception(error)
+                st.error(str(error))
 
 
 # ==================================================

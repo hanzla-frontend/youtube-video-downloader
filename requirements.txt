@@ -1,2 +1,6 @@
 streamlit>=1.35
 yt-dlp
+
+
+streamlit>=1.40.0
+yt-dlp[default]
