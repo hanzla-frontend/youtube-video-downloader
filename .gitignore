@@ -20,8 +20,8 @@ ENV/
 .streamlit/secrets.toml
 
 # Downloaded media files
-downloads/*
-!downloads/.gitkeep
+# downloads/*
+# !downloads/.gitkeep
 
 # Temporary files
 *.tmp
